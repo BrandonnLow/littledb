@@ -361,7 +361,8 @@ func (n *Node) handleAppendEntries(m Message) {
 	term := n.currentTerm
 
 	if !n.log.matchesPrev(m.PrevLogIndex, m.PrevLogTerm) {
-		hint := n.log.lastIndex() + 1
+		// Where the leader should retry from.
+		hint := min(n.log.lastIndex()+1, m.PrevLogIndex)
 		n.raftMu.Unlock()
 		_ = n.transport.Send(m.From, Message{
 			Type: MsgAppendResponse, From: n.id, Term: term,

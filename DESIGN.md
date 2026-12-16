@@ -816,8 +816,10 @@ outran durable applied state, i.e. corruption.
 
 The leader keeps a `nextIndex` and `matchIndex` per follower. `AppendEntries`
 carries `(prevLogIndex, prevLogTerm)`; a follower that can't match them rejects
-with a `ConflictHint` (its own `lastIndex+1`) so the leader backs `nextIndex` up
-in one round instead of decrementing by one. On success the follower reports the
+with a `ConflictHint` telling the leader where to retry from. If the follower's
+log is too short, that is its first missing entry, so the leader jumps back in
+one round. If its entry at `prevLogIndex` is wrong, it is that entry, so the
+leader steps back one at a time until they agree. On success the follower reports the
 `MatchIndex` it now holds, which only ever moves forward, so a stale or
 out-of-order success can't regress it. The leader records that reported number,
 not the last index it sent, because a late reply may be answering an earlier,

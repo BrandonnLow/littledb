@@ -199,8 +199,8 @@ func TestAppendEntriesRejectsPrevLogTermMismatch(t *testing.T) {
 	if resp.Success {
 		t.Fatalf("resp = %+v, want a rejection on prevLogTerm mismatch", resp)
 	}
-	if resp.ConflictHint != 3 {
-		t.Errorf("ConflictHint = %d, want 3 (lastIndex+1)", resp.ConflictHint)
+	if resp.ConflictHint != 2 {
+		t.Errorf("ConflictHint = %d, want 2 (the mismatched entry)", resp.ConflictHint)
 	}
 	if li := f.log.lastIndex(); li != 2 {
 		t.Errorf("log mutated to %d on reject, want 2 (untouched)", li)
