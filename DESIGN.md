@@ -819,7 +819,11 @@ carries `(prevLogIndex, prevLogTerm)`; a follower that can't match them rejects
 with a `ConflictHint` (its own `lastIndex+1`) so the leader backs `nextIndex` up
 in one round instead of decrementing by one. On success the follower reports the
 `MatchIndex` it now holds, which only ever moves forward, so a stale or
-out-of-order success can't regress it. Replication is stop-and-wait per follower
+out-of-order success can't regress it. The leader records that reported number,
+not the last index it sent, because a late reply may be answering an earlier,
+shorter message.
+Replies from another term or of another type are ignored.
+Replication is stop-and-wait per follower
 (one `AppendEntries` in flight, bounded by a response timeout so a lost reply is
 retried on the next heartbeat rather than stalling the follower forever);
 pipelining is a deferred optimization.

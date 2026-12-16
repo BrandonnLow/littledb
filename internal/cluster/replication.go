@@ -122,8 +122,12 @@ func (n *Node) sendLoop(p NodeID, rc chan Message) bool {
 			n.raftMu.Unlock()
 			return true // stepped down / term changed during the round trip
 		}
+		if resp.Type != MsgAppendResponse || resp.Term != term {
+			n.raftMu.Unlock()
+			continue // late reply to some other request: ignore it and resend
+		}
 		if resp.Success {
-			n.onAppendSuccessLocked(p, prevLogIndex+uint64(len(entries)))
+			n.onAppendSuccessLocked(p, resp.MatchIndex)
 			n.maybeAdvanceCommitLocked()
 			n.maybeCompactLocked()
 			caughtUp := n.nextIndex[p] > n.log.lastIndex()

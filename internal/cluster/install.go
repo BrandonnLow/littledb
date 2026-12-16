@@ -599,11 +599,12 @@ func (n *Node) sendSnapshot(p NodeID, term uint64, rc chan Message) bool {
 		n.raftMu.Unlock()
 		return true
 	}
+	if resp.Type != MsgInstallSnapshotResponse || resp.Term != term {
+		n.raftMu.Unlock()
+		return true // late reply to some other request: ignore it
+	}
 	if resp.Success {
-		if lastIncludedIndex > n.matchIndex[p] {
-			n.matchIndex[p] = lastIncludedIndex
-		}
-		n.nextIndex[p] = lastIncludedIndex + 1
+		n.onAppendSuccessLocked(p, resp.MatchIndex)
 	}
 	n.raftMu.Unlock()
 	return true
