@@ -229,7 +229,7 @@ type Reader struct {
 	appliedIndex uint64
 
 	blockReadCount atomic.Int64
-	closed         bool
+	closed         atomic.Bool
 }
 
 func OpenReader(path string) (*Reader, error) {
@@ -332,7 +332,7 @@ func (r *Reader) MaxTimestamp() uint64 { return r.maxTimestamp }
 func (r *Reader) AppliedIndex() uint64 { return r.appliedIndex }
 
 func (r *Reader) GetAsOf(userKey []byte, snapshot uint64) (value []byte, op record.Op, found bool, err error) {
-	if r.closed {
+	if r.closed.Load() {
 		return nil, 0, false, errors.New("sstable: read on closed reader")
 	}
 	if len(r.index) == 0 {
@@ -391,7 +391,7 @@ func (r *Reader) GetAsOf(userKey []byte, snapshot uint64) (value []byte, op reco
 }
 
 func (r *Reader) NewestVersionTS(userKey []byte) (ts uint64, found bool, err error) {
-	if r.closed {
+	if r.closed.Load() {
 		return 0, false, errors.New("sstable: read on closed reader")
 	}
 	if len(r.index) == 0 {
@@ -446,7 +446,7 @@ func (r *Reader) NewestVersionTS(userKey []byte) (ts uint64, found bool, err err
 }
 
 func (r *Reader) VersionCountForTesting(userKey []byte) int {
-	if r.closed {
+	if r.closed.Load() {
 		return 0
 	}
 	if r.filter != nil && !r.filter.MayContain(userKey) {
@@ -467,7 +467,7 @@ func (r *Reader) VersionCountForTesting(userKey []byte) int {
 }
 
 func (r *Reader) Iterate(fn func(op record.Op, encKey, value []byte) bool) error {
-	if r.closed {
+	if r.closed.Load() {
 		return errors.New("sstable: iterate on closed reader")
 	}
 	if len(r.index) == 0 {
@@ -494,10 +494,9 @@ func (r *Reader) Iterate(fn func(op record.Op, encKey, value []byte) bool) error
 }
 
 func (r *Reader) Close() error {
-	if r.closed {
+	if r.closed.Swap(true) {
 		return nil
 	}
-	r.closed = true
 	return r.f.Close()
 }
 

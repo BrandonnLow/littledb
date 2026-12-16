@@ -37,7 +37,7 @@ type Iterator struct {
 // NewIterator returns a cursor over records with userKey in [start, end).
 // nil start means "from the first key"; nil end means "through the last."
 func (r *Reader) NewIterator(start, end []byte) (*Iterator, error) {
-	if r.closed {
+	if r.closed.Load() {
 		return nil, errors.New("sstable: iterator on closed reader")
 	}
 	it := &Iterator{r: r, endUser: end}
