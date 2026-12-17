@@ -1035,8 +1035,9 @@ stepped down after its entry was appended and replicated. The entry may yet be
 committed by a later leader or truncated as an uncommitted tail; the caller cannot
 know. A faithful history records such a write with an `Infinity` return (it may or
 may not have happened, and may be linearized wherever a later read observed it),
-and a conflict following such an attempt is treated as a possible self-conflict,
-not a clean loss. With faithful recording the register is linearizable under
+and the test client does not try that write again, because a second try could write
+it twice while the history shows it once. The same goes for a write that gets no
+answer in time. With faithful recording the register is linearizable under
 crashes too — because it always was; the register never lost or duplicated an
 observable value, only the *client's knowledge* of its own write was uncertain.
 

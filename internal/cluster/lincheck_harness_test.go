@@ -31,8 +31,10 @@ import (
 
 // Client-side timeouts. A write to a partitioned leader blocks in commit()
 // forever (it never reaches quorum and never hears a higher term to step down),
-// so each attempt runs under a deadline, exactly like an RPC timeout; on expiry
-// the write's fate is unknown and it is recorded with an Infinity return.
+// so each attempt runs under a deadline, exactly like an RPC timeout. A plain
+// write gets the full writeOverallTimeout and is never tried again after it: the
+// write may still commit later, so it is recorded with an Infinity return. Reads
+// and session writes are safe to repeat, so they move on after writeAttemptTimeout.
 const (
 	writeAttemptTimeout = 300 * time.Millisecond
 	writeOverallTimeout = 3 * time.Second
@@ -121,7 +123,7 @@ func (cl *client) tryWrite(id NodeID, apply func(*Node) error) writeOutcome {
 		default:
 			return wroteOther
 		}
-	case <-time.After(writeAttemptTimeout):
+	case <-time.After(writeOverallTimeout):
 		return wroteTimeout
 	}
 }
@@ -134,53 +136,31 @@ func (cl *client) tryWrite(id NodeID, apply func(*Node) error) writeOutcome {
 func (cl *client) write(op lincheck.OpKind, key, value string, apply func(*Node) error) {
 	call := cl.h.now()
 	deadline := time.Now().Add(writeOverallTimeout)
-	uncertain := false
 	for time.Now().Before(deadline) {
-		progressed := false
 		for _, id := range cl.order() {
 			switch cl.tryWrite(id, apply) {
 			case wroteOK:
 				cl.believed = id
 				cl.record(op, key, value, false, call, cl.h.now())
 				return
-			case wroteMaybe:
-				// Appended and replicated, but the leader stepped down before
-				// confirming: the write may have committed. Record it as uncertain
-				// (Infinity) and stop — retrying could self-conflict with (or
-				// double-apply) the earlier entry. Faithfully recording this is what
-				// keeps a later read of the value from looking like a read of thin air.
+			case wroteMaybe, wroteTimeout, wroteOther:
+				// The write may have committed, or may still commit later. Record it
+				// as uncertain and stop: trying again could write it twice while the
+				// history shows it once.
 				cl.recordUncertain(op, key, value, call)
 				return
 			case wroteConflict:
-				// A conflict AFTER an uncertain attempt can be this write
-				// self-conflicting with its own committed-but-unacked entry, so it
-				// did take effect: record it uncertain. A conflict on an otherwise
-				// clean write is a genuine first-committer-wins loser: it did not
-				// apply, so drop it (an operation with no effect constrains nothing).
-				if uncertain {
-					cl.recordUncertain(op, key, value, call)
-				} else {
-					cl.h.now() // consume a return tick for ordering hygiene
-				}
+				// Another write got in first, so this one did not apply. Drop it: an
+				// operation with no effect constraints nothing.
+				cl.h.now() // consume a return tick for ordering hygiene
 				return
 			case wroteNotHere:
-				progressed = true // not proposed here; redirect and keep probing
-			case wroteTimeout, wroteOther:
-				uncertain = true
+				// Not proposed here, so it is safe to try the next node.
 			}
 		}
-		if !progressed {
-			time.Sleep(5 * time.Millisecond) // mid-election: back off, retry
-		}
+		time.Sleep(5 * time.Millisecond) // nobody leads right now: back off, retry
 	}
-	// Never got a definite commit. If any attempt left the write's fate unknown,
-	// record it with an Infinity return so it can justify a later read but never
-	// forces a violation on its own.
-	if uncertain {
-		cl.recordUncertain(op, key, value, call)
-	} else {
-		cl.h.now()
-	}
+	cl.h.now() // no node accepted the write, so there is nothing is record
 }
 
 func (cl *client) record(op lincheck.OpKind, key, value string, found bool, call, ret int64) {
