@@ -8,7 +8,7 @@ import (
 
 // TestReadDuringClose reads from a store while another goroutine closes it, as
 // happens when a snapshot install replaces a node's store. Each read must return
-// the right value or an error, and -race must stay quiet.
+// the right value or an error. Run it with -race, which is what catches the bug.
 func TestReadDuringClose(t *testing.T) {
 	for round := 0; round < 20; round++ {
 		d, err := Open(t.TempDir())

@@ -829,6 +829,9 @@ Replication is stop-and-wait per follower
 (one `AppendEntries` in flight, bounded by a response timeout so a lost reply is
 retried on the next heartbeat rather than stalling the follower forever);
 pipelining is a deferred optimization.
+A node's main loop never waits for a reply to be picked up: if an older reply
+from that follower is still unread, the new one replaces it. Otherwise a node
+that just stepped down, with nobody reading replies, would freeze.
 
 **The commit rule is §5.4.2, and it is subtle.** The leader advances `commitIndex`
 to the highest index a majority holds — but only if the entry at that index is

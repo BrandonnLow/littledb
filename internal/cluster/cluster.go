@@ -317,9 +317,7 @@ func (n *Node) run() {
 			case MsgInstallSnapshot:
 				n.handleInstallSnapshot(m)
 			case MsgAppendResponse, MsgInstallSnapshotResponse:
-				// Route to the follower's replicator. Reliable (no drop): with
-				// one AppendEntries / InstallSnapshot in flight per follower,
-				// dropping a response would stall it forever. respCh may gain keys
+				// Route to the follower's replicator. respCh may gain keys
 				// concurrently (a server being added), so read it under replMu.
 				n.replMu.RLock()
 				ch := n.respCh[m.From]
@@ -327,11 +325,14 @@ func (n *Node) run() {
 				if ch == nil {
 					continue
 				}
+				// Never wait here, or this node stops handling messages. If an
+				// older reply is still unread, replace it with this one. Losing a
+				// reply is safe: the leader sends again on the next heartbeat.
 				select {
-				case ch <- m:
-				case <-n.quit:
-					return
+				case <-ch:
+				default:
 				}
+				ch <- m // has room: only this loop sends to ch
 			}
 		}
 	}
