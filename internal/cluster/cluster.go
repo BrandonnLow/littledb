@@ -1589,10 +1589,14 @@ func (c *Cluster) Leader() NodeID {
 	return bootstrapLeader
 }
 
-// Quiesce waits until every node has applied through the current leader's
-// commit index, or the timeout elapses.
+// Quiesce waits until every node has applied through the highest commit index
+// that any node knows of, or the timeout elapses. It does not ask the leader,
+// because there may not be one right now.
 func (c *Cluster) Quiesce(timeout time.Duration) error {
-	target := c.leaderNode().commitIndexValue()
+	var target uint64
+	for _, nd := range c.snapshotNodes() {
+		target = max(target, nd.commitIndexValue())
+	}
 	deadline := time.Now().Add(timeout)
 	for {
 		caughtUp := true
