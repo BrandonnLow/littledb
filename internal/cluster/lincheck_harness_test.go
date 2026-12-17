@@ -151,7 +151,7 @@ func (cl *client) write(op lincheck.OpKind, key, value string, apply func(*Node)
 				return
 			case wroteConflict:
 				// Another write got in first, so this one did not apply. Drop it: an
-				// operation with no effect constraints nothing.
+				// operation with no effect constrains nothing.
 				cl.h.now() // consume a return tick for ordering hygiene
 				return
 			case wroteNotHere:
@@ -160,7 +160,7 @@ func (cl *client) write(op lincheck.OpKind, key, value string, apply func(*Node)
 		}
 		time.Sleep(5 * time.Millisecond) // nobody leads right now: back off, retry
 	}
-	cl.h.now() // no node accepted the write, so there is nothing is record
+	cl.h.now() // no node accepted the write, so there is nothing to record
 }
 
 func (cl *client) record(op lincheck.OpKind, key, value string, found bool, call, ret int64) {
@@ -482,23 +482,23 @@ func TestStaleReadIsCaught(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Isolate the leader; the majority elects a successor at a higher term. Capture
-	// the successor inside the poll: re-querying afterward can race a further
-	// leadership change and return nil.
+	// Isolate the leader; then write x = 2 through whoever leads the other two
+	// nodes. Keep trying until it commits: a new leader can lose its role for a
+	// moment. Trying again is safe here, because nothing else writes x.
 	pt.disconnect(oldLeaderID)
 	var newLeader *Node
+	call := h.now()
 	waitFor(t, 4*time.Second, func() bool {
 		ld, ok := c.currentLeader()
-		if ok && ld.id != oldLeaderID {
-			newLeader = ld
-			return true
+		if !ok || ld.id == oldLeaderID {
+			return false
 		}
-		return false
+		newLeader = ld
+		return ld.storePut([]byte("x"), []byte("2")) == nil
 	})
 
-	// x = 2 through the new leader; this write completes (majority side).
-	w1 := &client{id: 1, c: c, believed: newLeader.id, h: h}
-	w1.put("x", "2")
+	w1 := &client{id: 1, h: h}
+	w1.record(lincheck.Put, "x", "2", false, call, h.now())
 
 	// The pinned reader still believes the old leader, which is partitioned but
 	// still role==Leader and happily serves its local (now stale) state.
