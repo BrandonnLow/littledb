@@ -182,6 +182,17 @@ func (n *Node) maybeStartElection(leaderTransfer bool) {
 		n.raftMu.Unlock()
 		return
 	}
+	if !leaderTransfer {
+		select {
+		case <-n.electionResetCh:
+			// The timer was reset while this call waited for the lock: we have
+			// just heard from a leader or voted for a candidate. The timer going
+			// off is out of date, so it is not our turn to stand.
+			n.raftMu.Unlock()
+			return
+		default:
+		}
+	}
 	if n.installing {
 		// Mid-install: we are deliberately behind and catching up via a snapshot.
 		// Standing for election now would be wrong (and our log is in flux), so

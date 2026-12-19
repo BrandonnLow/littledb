@@ -743,6 +743,13 @@ that sees a higher term on any message steps down. Node 0 still bootstraps as
 leader at term 1 so a fresh cluster is immediately writable without an election
 round.
 
+**A timeout that arrives late is ignored.** A node's timer can go off at the very
+moment it votes for a candidate or hears from the leader. The election then has to
+wait for a lock, and by the time it gets it the node has already reset its timer.
+Starting an election at that point would knock out the leader the node just voted
+for, so `maybeStartElection` first checks for a reset and does nothing if it finds
+one.
+
 **Heartbeat must sit well under the election floor.** The config comment pins the
 rule — a few heartbeats per election window (e.g. 50ms heartbeat vs. a 250ms
 floor) — or a healthy leader whose heartbeat is merely late gets voted out. Test
